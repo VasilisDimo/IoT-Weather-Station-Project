@@ -2,7 +2,8 @@ from machine import Pin, PWM
 import time
 import dht, lcd, servo, rgb
 from secrets import secrets
-import network
+import network, json
+from mqtt import MQTTClient
  
 RED_PIN = 14
 GREEN_PIN = 13
@@ -14,8 +15,14 @@ SERVO_PIN = 10
 WIFI_SSID = secrets["WIFI_SSID"]
 WIFI_PW = secrets["WIFI_PW"]
 
+MQTT_HOST = "test.mosquitto.org"
+MQTT_PORT = 1883
+MQTT_CLIENT_ID = "IoT Weather Station Vasilis"
+TOPIC_DATA = b"robotonio/vasilicc/weather"
+  
 # Timings
-MEASURE_S = 20
+MEASURE_S = 10
+
 
 rgb.r = Pin(RED_PIN, Pin.OUT)
 rgb.g = Pin(GREEN_PIN, Pin.OUT)
@@ -52,7 +59,32 @@ lcd.puts("WiFi Connected! IP:", 0)
 lcd.puts(wlan.ifconfig()[0], 1)
 time.sleep(1)
     
+#---------------MQTT Connection (Adafruit I0)-------------------
+
+
+lcd.puts("Connecting MQTT...", 0)
+print("Please wait...")
+print("Connecting to Adafruit IO...")
+
+client = MQTTClient(
+    client_id = MQTT_CLIENT_ID,
+    server = MQTT_HOST,
+    port = MQTT_PORT,
+    keepalive = 60
+    )
+
+client.connect()
+
+print("Connected to Adafruit IO")
+print("--------------------")
+lcd.puts("Adafruit IO OK!", 0)
+lcd.puts("", 1)
+time.sleep(1)
+
+counter = 0
+
 while True:
+    counter += 1
     sensor.measure() # Εντολή που παίρνει τις τιμές
     temp = sensor.temperature() # Θερμοκρασία
     hum = sensor.humidity() # Υγρασία
@@ -68,4 +100,18 @@ while True:
     print("Humidity:", hum, "%")
     print("Comfort Index:", comfort_index)
     print("--------------------")
+    
+    # Send Data MQTT
+    print("Sending data to MQTT...")
+    json_data = json.dumps({
+        "id" : counter,
+        "temp" : temp,
+        "hum" : hum,
+        "comfort" : comfort_index
+        })
+    client.publish(TOPIC_DATA, json_data)
+    print("Data sent!")
+    print(json_data)
+    print("--------------------")
+    
     time.sleep(MEASURE_S)
